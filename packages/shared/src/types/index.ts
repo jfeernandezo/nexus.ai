@@ -29,13 +29,6 @@ export enum ReportType {
   EXECUTIVE = 'EXECUTIVE',
 }
 
-export enum ReportStatus {
-  PENDING = 'PENDING',
-  GENERATING = 'GENERATING',
-  READY = 'READY',
-  FAILED = 'FAILED',
-}
-
 export enum JobStatus {
   PENDING = 'PENDING',
   RUNNING = 'RUNNING',
@@ -132,58 +125,52 @@ export interface CampaignStructure {
   updated_at: Date
 }
 
-export interface MetricDaily {
+export interface FactPerformance {
   id: string
-  dim_campaign_id: string
+  client_id: string
+  platform: Platform
+  ad_id: string
   date: Date
   impressions: number
   clicks: number
   reach: number
-  video_views: number
-  spend: number          // in currency units (converted from cents)
-  revenue: number
+  frequency: number
+  spend: number
+  conversion_value: number
   conversions: number
-  leads: number
-  purchases: number
+  video_views: number
+  video_p25: number
+  video_p50: number
+  video_p75: number
+  video_p100: number
   ctr: number
   cpc: number
   cpm: number
   roas: number
   cpa: number
+  collected_at: Date
 }
 
 export interface Report {
   id: string
   client_id: string
-  user_id: string
-  title: string
+  generated_by: string
   type: ReportType
-  date_from: Date
-  date_to: Date
-  config: ReportConfig
-  status: ReportStatus
-  pdf_url?: string | null
-  generated_at?: Date | null
+  period_start: Date
+  period_end: Date
+  file_url?: string | null
   created_at: Date
-  updated_at: Date
 }
 
-export interface ReportConfig {
-  platforms?: Platform[]
-  campaign_ids?: string[]
-  metrics?: MetricKey[]
-  group_by?: 'day' | 'week' | 'month'
-  compare_period?: boolean
-}
-
-export interface AiInsight {
+export interface AiFeedback {
   id: string
   client_id: string
-  report_id?: string | null
-  prompt: string
-  content: string
-  model: string
-  tokens_used: number
+  user_id: string
+  question: string
+  answer: string
+  rating?: number | null
+  correction?: string | null
+  is_golden: boolean
   created_at: Date
 }
 
@@ -285,7 +272,6 @@ export interface SyncCampaignJobData {
   platform: Platform
   date_from: string  // ISO date string
   date_to: string
-  sync_job_id: string
 }
 
 export interface GenerateReportJobData {

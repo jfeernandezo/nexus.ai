@@ -34,28 +34,29 @@ export class SyncCampaignsWorker {
   }
 
   private async process(job: Job<SyncCampaignJobData>) {
-    const { client_id, credential_id, platform, date_from, date_to, sync_job_id } = job.data
+    const { client_id, credential_id, platform, date_from, date_to } = job.data
     const prisma = getPrisma()
 
     this.logger.info(`Syncing ${platform} for client ${client_id} from ${date_from} to ${date_to}`)
 
-    // Update sync job status to RUNNING
-    await prisma.syncJob.update({
-      where: { id: sync_job_id },
-      data: { status: 'RUNNING', started_at: new Date() },
+    // Create sync log
+    const syncLog = await prisma.syncLog.create({
+      data: {
+        credential_id,
+        status: 'RUNNING',
+        started_at: new Date(),
+      },
     })
 
     try {
       await job.updateProgress(10)
 
-      // Get credentials
       const credential = await prisma.oAuthCredential.findUniqueOrThrow({
         where: { id: credential_id },
       })
 
       await job.updateProgress(20)
 
-      // Platform-specific sync
       let recordsSynced = 0
 
       switch (platform) {
@@ -70,31 +71,29 @@ export class SyncCampaignsWorker {
           break
       }
 
-      // Mark credential as synced
       await prisma.oAuthCredential.update({
         where: { id: credential_id },
         data: { last_synced_at: new Date() },
       })
 
-      // Mark sync job as completed
-      await prisma.syncJob.update({
-        where: { id: sync_job_id },
+      await prisma.syncLog.update({
+        where: { id: syncLog.id },
         data: {
-          status: 'COMPLETED',
+          status: 'SUCCESS',
           records_synced: recordsSynced,
-          completed_at: new Date(),
+          finished_at: new Date(),
         },
       })
 
       await job.updateProgress(100)
       return { records: recordsSynced }
     } catch (error: any) {
-      await prisma.syncJob.update({
-        where: { id: sync_job_id },
+      await prisma.syncLog.update({
+        where: { id: syncLog.id },
         data: {
           status: 'FAILED',
-          error_message: error.message,
-          completed_at: new Date(),
+          error_msg: error.message,
+          finished_at: new Date(),
         },
       })
       throw error
@@ -109,7 +108,6 @@ export class SyncCampaignsWorker {
     job: Job,
   ): Promise<number> {
     // TODO: Implement Google Ads API integration
-    // Using google-ads-api or REST API
     this.logger.info('Google Ads sync not yet implemented — skipping')
     await job.updateProgress(90)
     return 0

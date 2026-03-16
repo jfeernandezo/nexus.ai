@@ -2,51 +2,104 @@ import {
   Controller,
   Post,
   Body,
-  UseGuards,
-  Request,
   HttpCode,
   HttpStatus,
   Get,
+  Param,
+  UseGuards,
 } from '@nestjs/common'
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger'
+import { Throttle } from '@nestjs/throttler'
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger'
 import { AuthService } from './auth.service'
-import { LocalAuthGuard } from './guards/local-auth.guard'
 import { JwtAuthGuard } from './guards/jwt-auth.guard'
-import { LoginDto, RefreshTokenDto } from './dto/auth.dto'
 import { Public } from './decorators/public.decorator'
 import { CurrentUser } from './decorators/current-user.decorator'
+import {
+  RegisterAgencyDto,
+  LoginDto,
+  RefreshTokenDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+} from './dto/auth.dto'
 
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  // ─── Registro ─────────────────────────────────────────────────
   @Public()
-  @Post('login')
-  @UseGuards(LocalAuthGuard)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Login com email e senha' })
-  async login(@Request() req: any) {
-    return this.authService.login(req.user)
+  @Post('register-agency')
+  @ApiOperation({ summary: 'Cria agência + usuário admin em uma transação' })
+  @ApiResponse({ status: 201, description: 'Agência criada, tokens emitidos' })
+  @ApiResponse({ status: 409, description: 'Email já cadastrado' })
+  async registerAgency(@Body() dto: RegisterAgencyDto) {
+    return this.authService.registerAgency(dto)
   }
 
+  // ─── Login (5 tentativas/min por IP) ──────────────────────────
+  @Public()
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @ApiOperation({ summary: 'Autenticar usuário' })
+  @ApiResponse({ status: 200, description: 'Tokens emitidos' })
+  @ApiResponse({ status: 401, description: 'Credenciais inválidas' })
+  async login(@Body() dto: LoginDto) {
+    return this.authService.login(dto)
+  }
+
+  // ─── Refresh ──────────────────────────────────────────────────
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Renovar access token' })
+  @ApiOperation({ summary: 'Rotaciona o refresh token' })
   async refresh(@Body() dto: RefreshTokenDto) {
-    return this.authService.refreshTokens(dto.refresh_token)
+    return this.authService.refreshToken(dto.refresh_token)
   }
 
+  // ─── Logout ───────────────────────────────────────────────────
   @Post('logout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Logout (revoga refresh tokens)' })
+  @ApiOperation({ summary: 'Revoga todos os refresh tokens do usuário' })
   async logout(@CurrentUser('sub') userId: string) {
     return this.authService.logout(userId)
   }
 
+  // ─── Forgot Password ──────────────────────────────────────────
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  @ApiOperation({ summary: 'Envia email de reset de senha' })
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    await this.authService.forgotPassword(dto)
+    return { message: 'Se o email existir, você receberá as instruções em breve.' }
+  }
+
+  // ─── Reset Password ───────────────────────────────────────────
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Redefine a senha com token de reset' })
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    await this.authService.resetPassword(dto)
+    return { message: 'Senha redefinida com sucesso.' }
+  }
+
+  // ─── Verify Email ─────────────────────────────────────────────
+  @Public()
+  @Post('verify-email/:token')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Confirma o email do usuário' })
+  async verifyEmail(@Param('token') token: string) {
+    await this.authService.verifyEmail(token)
+    return { message: 'Email verificado com sucesso.' }
+  }
+
+  // ─── Me ───────────────────────────────────────────────────────
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

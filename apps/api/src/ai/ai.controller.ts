@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Query, UseGuards } from '@nestjs/common'
+import { Controller, Get, Post, Body, Param, Query, UseGuards, ParseUUIDPipe } from '@nestjs/common'
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { AiService } from './ai.service'
@@ -15,9 +15,9 @@ export class AiController {
   @ApiOperation({ summary: 'Gerar insight de IA para campanhas' })
   generate(
     @CurrentUser('id') userId: string,
-    @Body() body: { client_id: string; report_id?: string; context: string; prompt: string },
+    @Body() body: { client_id: string; context: string; prompt: string },
   ) {
-    return this.aiService.generateInsight({ ...body, userId })
+    return this.aiService.generateInsight({ ...body, clientId: body.client_id, userId })
   }
 
   @Get('insights')
@@ -27,5 +27,15 @@ export class AiController {
     @Query('limit') limit?: number,
   ) {
     return this.aiService.getInsights(clientId, limit)
+  }
+
+  @Post('feedback/:id')
+  @ApiOperation({ summary: 'Avaliar resposta de IA' })
+  feedback(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') userId: string,
+    @Body() body: { rating: number; correction?: string },
+  ) {
+    return this.aiService.submitFeedback(id, userId, body.rating, body.correction)
   }
 }

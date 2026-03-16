@@ -1,6 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
-import type { CreateReportDto, PaginationDto } from '@nexus/shared'
+import type { PaginationDto } from '@nexus/shared'
+import { ReportType } from '@nexus/db'
+
+export interface CreateReportDto {
+  type: ReportType
+  period_start: string // ISO date
+  period_end: string   // ISO date
+}
 
 @Injectable()
 export class ReportsService {
@@ -10,13 +17,13 @@ export class ReportsService {
     return this.prisma.report.create({
       data: {
         client_id: clientId,
-        user_id: userId,
-        title: dto.title,
-        type: dto.type as any,
-        date_from: new Date(dto.date_from),
-        date_to: new Date(dto.date_to),
-        config: dto.config ?? {},
-        status: 'PENDING',
+        generated_by: userId,
+        type: dto.type,
+        period_start: new Date(dto.period_start),
+        period_end: new Date(dto.period_end),
+      },
+      include: {
+        generator: { select: { id: true, name: true, email: true } },
       },
     })
   }
@@ -31,7 +38,7 @@ export class ReportsService {
         orderBy: { created_at: order },
         skip,
         take: limit,
-        include: { user: { select: { id: true, name: true, email: true } } },
+        include: { generator: { select: { id: true, name: true, email: true } } },
       }),
       this.prisma.report.count({ where: { client_id: clientId } }),
     ])
@@ -43,8 +50,7 @@ export class ReportsService {
     const report = await this.prisma.report.findFirst({
       where: { id, client_id: clientId },
       include: {
-        user: { select: { id: true, name: true, email: true } },
-        ai_insights: { orderBy: { created_at: 'desc' }, take: 5 },
+        generator: { select: { id: true, name: true, email: true } },
       },
     })
     if (!report) throw new NotFoundException('Relatório não encontrado')

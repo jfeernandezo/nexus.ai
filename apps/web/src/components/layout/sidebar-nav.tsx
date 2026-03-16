@@ -11,9 +11,10 @@ import {
   Settings,
   LogOut,
   Plug,
+  Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/store/auth'
+import { useAuth } from '@/contexts/auth-context'
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -22,22 +23,21 @@ const navItems = [
   { href: '/reports', label: 'Relatórios', icon: FileText },
   { href: '/ai', label: 'IA Insights', icon: Bot },
   { href: '/integrations', label: 'Integrações', icon: Plug },
+  { href: '/users', label: 'Usuários', icon: Users },
   { href: '/settings', label: 'Configurações', icon: Settings },
 ]
 
 export function SidebarNav() {
   const pathname = usePathname()
-  const { logout, user } = useAuthStore()
+  const { user, logout } = useAuth()
 
   return (
     <aside className="flex h-full w-60 flex-col border-r bg-card">
-      {/* Logo */}
       <div className="flex h-14 items-center border-b px-4">
         <span className="text-xl font-bold text-primary">Nexus</span>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 space-y-1 p-3">
+      <nav className="flex-1 space-y-0.5 p-2">
         {navItems.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
@@ -55,14 +55,13 @@ export function SidebarNav() {
         ))}
       </nav>
 
-      {/* User footer */}
-      <div className="border-t p-3">
+      <div className="border-t p-2">
         <div className="mb-1 px-3 py-2">
           <p className="text-sm font-medium truncate">{user?.name}</p>
           <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
         </div>
         <button
-          onClick={logout}
+          onClick={() => logout()}
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <LogOut className="h-4 w-4" />

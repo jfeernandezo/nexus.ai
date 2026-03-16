@@ -13,9 +13,9 @@ import {
 } from '@nestjs/common'
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { ReportsService } from './reports.service'
+import { ReportsService, CreateReportDto } from './reports.service'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
-import type { CreateReportDto, PaginationDto } from '@nexus/shared'
+import type { PaginationDto } from '@nexus/shared'
 
 @ApiTags('Reports')
 @ApiBearerAuth()

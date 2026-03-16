@@ -68,19 +68,9 @@ export type UpdateClientDto = z.infer<typeof UpdateClientSchema>
 // ─────────────────────────────────────────────
 
 export const CreateReportSchema = z.object({
-  title: z.string().min(3),
   type: z.enum(['PERFORMANCE', 'CREATIVE', 'AUDIENCE', 'COMPETITIVE', 'EXECUTIVE']),
-  date_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  date_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  config: z
-    .object({
-      platforms: z.array(z.enum(['GOOGLE_ADS', 'META_ADS', 'TIKTOK_ADS'])).optional(),
-      campaign_ids: z.array(z.string()).optional(),
-      metrics: z.array(z.string()).optional(),
-      group_by: z.enum(['day', 'week', 'month']).optional(),
-      compare_period: z.boolean().optional(),
-    })
-    .optional(),
+  period_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  period_end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 })
 export type CreateReportDto = z.infer<typeof CreateReportSchema>
 

@@ -38,7 +38,7 @@ export class GenerateAiInsightWorker {
   }
 
   private async process(job: Job<GenerateAiInsightJobData>) {
-    const { client_id, report_id, context, user_id } = job.data
+    const { client_id, context, user_id } = job.data
     const prisma = getPrisma()
 
     this.logger.info(`Generating AI insight for client ${client_id}`)
@@ -48,8 +48,6 @@ export class GenerateAiInsightWorker {
     const apiKey = process.env.ANTHROPIC_API_KEY
 
     let content = ''
-    let model = 'claude-sonnet-4-6'
-    let tokensUsed = 0
 
     if (apiKey) {
       const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -74,23 +72,18 @@ export class GenerateAiInsightWorker {
 
       const data = (await response.json()) as any
       content = data.content[0].text
-      tokensUsed = data.usage.input_tokens + data.usage.output_tokens
     } else {
       content = `## Insight Automático\n\nAnálise gerada para o cliente.\n\nContexto analisado: ${context.substring(0, 200)}...`
-      model = 'mock'
     }
 
-    await prisma.aiInsight.create({
+    // Store as AiFeedback (worker-generated, no user_id rating)
+    await prisma.aiFeedback.create({
       data: {
         client_id,
-        report_id: report_id ?? null,
-        prompt,
-        content,
-        model,
-        tokens_used: tokensUsed,
+        user_id,
+        question: prompt,
+        answer: content,
       },
     })
-
-    return { tokens_used: tokensUsed }
   }
 }

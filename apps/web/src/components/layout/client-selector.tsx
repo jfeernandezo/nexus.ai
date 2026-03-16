@@ -2,11 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api'
-import { useAuthStore } from '@/store/auth'
+import { useAuth } from '@/contexts/auth-context'
 import { useDashboardStore } from '@/store/dashboard'
 
 export function ClientSelector() {
-  const { user } = useAuthStore()
+  const { user } = useAuth()
   const { selectedClientId, setSelectedClientId } = useDashboardStore()
 
   const { data } = useQuery({

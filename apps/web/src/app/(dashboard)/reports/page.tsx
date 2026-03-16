@@ -7,20 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Plus, FileText, Download } from 'lucide-react'
 import { formatDate } from '@/lib/formatters'
-import type { ReportStatus, ReportType } from '@nexus/shared'
+import type { ReportType } from '@nexus/shared'
 
-const statusVariant: Record<ReportStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
-  PENDING: 'secondary',
-  GENERATING: 'outline',
-  READY: 'default',
-  FAILED: 'destructive',
-}
-
-const statusLabel: Record<ReportStatus, string> = {
-  PENDING: 'Pendente',
-  GENERATING: 'Gerando...',
-  READY: 'Pronto',
-  FAILED: 'Falhou',
+const typeLabel: Record<ReportType, string> = {
+  PERFORMANCE: 'Performance',
+  CREATIVE: 'Criativo',
+  AUDIENCE: 'Audiência',
+  COMPETITIVE: 'Competitivo',
+  EXECUTIVE: 'Executivo',
 }
 
 export default function ReportsPage() {
@@ -74,27 +68,24 @@ export default function ReportsPage() {
               className="flex items-center justify-between rounded-lg border p-4 hover:bg-muted/30 transition-colors"
             >
               <div className="space-y-1">
-                <p className="font-medium">{report.title}</p>
+                <p className="font-medium">{typeLabel[report.type as ReportType] ?? report.type}</p>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <span>{report.type}</span>
-                  <span>·</span>
                   <span>
-                    {formatDate(report.date_from)} — {formatDate(report.date_to)}
+                    {formatDate(report.period_start)} — {formatDate(report.period_end)}
                   </span>
                   <span>·</span>
-                  <span>por {report.user?.name}</span>
+                  <span>por {report.generator?.name}</span>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <Badge variant={statusVariant[report.status as ReportStatus]}>
-                  {statusLabel[report.status as ReportStatus]}
-                </Badge>
-                {report.status === 'READY' && report.pdf_url && (
+                {report.file_url ? (
                   <Button variant="ghost" size="sm" asChild>
-                    <a href={report.pdf_url} target="_blank" rel="noopener noreferrer">
+                    <a href={report.file_url} target="_blank" rel="noopener noreferrer">
                       <Download className="h-4 w-4" />
                     </a>
                   </Button>
+                ) : (
+                  <Badge variant="secondary">Sem arquivo</Badge>
                 )}
               </div>
             </div>

@@ -24,6 +24,7 @@ export class MetricsController {
       date_to: dateTo,
       platforms: platforms?.split(',') as any,
       group_by: 'day',
+      compare: false,
     })
   }
 

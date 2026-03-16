@@ -124,18 +124,19 @@ async function main() {
   // ──────────────────────────────────────────
   // Dim Campaign Structure (exemplos)
   // ──────────────────────────────────────────
-  const campaign = await prisma.dimCampaignStructure.upsert({
+  // Prisma não suporta null em chaves compostas @@unique no where do upsert
+  // — usamos findFirst + createMany com skipDuplicates como workaround
+  const existing = await prisma.dimCampaignStructure.findFirst({
     where: {
-      client_id_platform_campaign_id_adset_id_ad_id: {
-        client_id: client.id,
-        platform: Platform.META_ADS,
-        campaign_id: 'demo_camp_001',
-        adset_id: null,
-        ad_id: null,
-      },
+      client_id: client.id,
+      platform: Platform.META_ADS,
+      campaign_id: 'demo_camp_001',
+      adset_id: null,
+      ad_id: null,
     },
-    update: {},
-    create: {
+  })
+  const campaign = existing ?? await prisma.dimCampaignStructure.create({
+    data: {
       client_id: client.id,
       platform: Platform.META_ADS,
       campaign_id: 'demo_camp_001',
@@ -215,45 +216,59 @@ async function main() {
   // ──────────────────────────────────────────
   // Success Case (exemplo)
   // ──────────────────────────────────────────
-  await prisma.successCase.create({
-    data: {
-      client_id: client.id,
-      platform: Platform.META_ADS,
-      campaign_id: 'demo_camp_001',
-      campaign_name: 'Black Friday 2024 — Conversões',
-      period_start: new Date('2024-11-01'),
-      period_end: new Date('2024-11-30'),
-      roas: 4.2,
-      cpa: 28.5,
-      total_spend: 24000,
-      summary:
-        'Campanha de Black Friday com ROAS 4.2x. Público lookalike 1% de compradores dos últimos 90 dias performou 62% melhor que interesses. Criativos em vídeo 15s superaram imagens estáticas em 40% no CTR.',
-      targeting_json: {
-        audience_type: 'lookalike',
-        lookalike_source: 'purchasers_90d',
-        lookalike_percent: 1,
-        placements: ['feed', 'reels'],
-        age_min: 25,
-        age_max: 45,
-        locations: ['BR'],
-      },
-    },
+  const existingCase = await prisma.successCase.findFirst({
+    where: { client_id: client.id, campaign_id: 'demo_camp_001' },
   })
+  if (!existingCase) {
+    await prisma.successCase.create({
+      data: {
+        client_id: client.id,
+        platform: Platform.META_ADS,
+        campaign_id: 'demo_camp_001',
+        campaign_name: 'Black Friday 2024 — Conversões',
+        period_start: new Date('2024-11-01'),
+        period_end: new Date('2024-11-30'),
+        roas: 4.2,
+        cpa: 28.5,
+        total_spend: 24000,
+        summary:
+          'Campanha de Black Friday com ROAS 4.2x. Público lookalike 1% de compradores dos últimos 90 dias performou 62% melhor que interesses. Criativos em vídeo 15s superaram imagens estáticas em 40% no CTR.',
+        targeting_json: {
+          audience_type: 'lookalike',
+          lookalike_source: 'purchasers_90d',
+          lookalike_percent: 1,
+          placements: ['feed', 'reels'],
+          age_min: 25,
+          age_max: 45,
+          locations: ['BR'],
+        },
+      },
+    })
+  }
   console.log('✅ Success case criado')
 
   // ──────────────────────────────────────────
   // Report (exemplo)
   // ──────────────────────────────────────────
-  await prisma.report.create({
-    data: {
+  const existingReport = await prisma.report.findFirst({
+    where: {
       client_id: client.id,
       period_start: new Date('2024-11-01'),
       period_end: new Date('2024-11-30'),
-      type: ReportType.PERFORMANCE,
-      file_url: null,
-      generated_by: agencyAdmin.id,
     },
   })
+  if (!existingReport) {
+    await prisma.report.create({
+      data: {
+        client_id: client.id,
+        period_start: new Date('2024-11-01'),
+        period_end: new Date('2024-11-30'),
+        type: ReportType.PERFORMANCE,
+        file_url: null,
+        generated_by: agencyAdmin.id,
+      },
+    })
+  }
   console.log('✅ Report criado')
 
   // ──────────────────────────────────────────

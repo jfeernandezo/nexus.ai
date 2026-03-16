@@ -39,65 +39,43 @@ export class GenerateReportWorker {
 
     this.logger.info(`Generating report ${report_id}`)
 
-    // Mark as generating
-    await prisma.report.update({
+    await job.updateProgress(10)
+
+    const report = await prisma.report.findUniqueOrThrow({
       where: { id: report_id },
-      data: { status: 'GENERATING' },
+      include: { client: true },
     })
 
-    try {
-      await job.updateProgress(10)
+    await job.updateProgress(30)
 
-      const report = await prisma.report.findUniqueOrThrow({
-        where: { id: report_id },
-        include: { client: true },
-      })
-
-      await job.updateProgress(30)
-
-      // Fetch metrics for report period
-      const metrics = await prisma.factMetricDaily.findMany({
-        where: {
-          campaign: { client_id },
-          date: {
-            gte: report.date_from,
-            lte: report.date_to,
-          },
+    // Fetch performance data for the report period
+    const metrics = await prisma.factPerformance.findMany({
+      where: {
+        client_id,
+        date: {
+          gte: report.period_start,
+          lte: report.period_end,
         },
-        include: {
-          campaign: {
-            select: { platform: true, campaign_name: true },
-          },
-        },
-        orderBy: { date: 'asc' },
-      })
+      },
+      orderBy: { date: 'asc' },
+    })
 
-      await job.updateProgress(60)
+    await job.updateProgress(60)
 
-      // TODO: Generate PDF using puppeteer or @react-pdf/renderer
-      // For now, create a placeholder PDF URL
-      const pdfUrl = null // placeholder
+    // TODO: Generate PDF using puppeteer or @react-pdf/renderer
+    // and upload to storage, then update file_url
+    const fileUrl: string | null = null // placeholder
 
-      await job.updateProgress(90)
+    await job.updateProgress(90)
 
-      // Mark as ready
+    if (fileUrl) {
       await prisma.report.update({
         where: { id: report_id },
-        data: {
-          status: 'READY',
-          pdf_url: pdfUrl,
-          generated_at: new Date(),
-        },
+        data: { file_url: fileUrl },
       })
-
-      await job.updateProgress(100)
-      this.logger.info(`Report ${report_id} completed with ${metrics.length} metric rows`)
-    } catch (error: any) {
-      await prisma.report.update({
-        where: { id: report_id },
-        data: { status: 'FAILED', error_msg: error.message },
-      })
-      throw error
     }
+
+    await job.updateProgress(100)
+    this.logger.info(`Report ${report_id} processed with ${metrics.length} performance rows`)
   }
 }

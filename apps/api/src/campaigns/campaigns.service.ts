@@ -13,7 +13,7 @@ export class CampaignsService {
     const [data, total] = await Promise.all([
       this.prisma.dimCampaignStructure.findMany({
         where: { client_id: clientId, adset_id: null, ad_id: null },
-        orderBy: { created_at: order },
+        orderBy: { first_seen_at: order },
         skip,
         take: limit,
       }),
@@ -36,33 +36,27 @@ export class CampaignsService {
   async findOne(id: string, clientId: string) {
     return this.prisma.dimCampaignStructure.findFirstOrThrow({
       where: { id, client_id: clientId },
-      include: {
-        daily_metrics: {
-          orderBy: { date: 'desc' },
-          take: 30,
-        },
-      },
     })
   }
 
   async getPerformanceSummary(clientId: string, dateFrom: Date, dateTo: Date) {
-    const metrics = await this.prisma.factMetricDaily.aggregate({
+    const result = await this.prisma.factPerformance.aggregate({
       where: {
-        campaign: { client_id: clientId },
+        client_id: clientId,
         date: { gte: dateFrom, lte: dateTo },
       },
       _sum: {
         impressions: true,
         clicks: true,
-        spend_cents: true,
+        spend: true,
         conversions: true,
-        revenue_cents: true,
+        conversion_value: true,
       },
     })
 
-    const sum = metrics._sum
-    const spend = Number(sum.spend_cents ?? 0) / 100
-    const revenue = Number(sum.revenue_cents ?? 0) / 100
+    const sum = result._sum
+    const spend = Number(sum.spend ?? 0)
+    const revenue = Number(sum.conversion_value ?? 0)
     const impressions = Number(sum.impressions ?? 0)
     const clicks = Number(sum.clicks ?? 0)
     const conversions = Number(sum.conversions ?? 0)

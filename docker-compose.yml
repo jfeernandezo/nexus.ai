@@ -6,13 +6,13 @@ services:
     container_name: nexus_postgres
     restart: unless-stopped
     env_file:
-      - .env.example  # em dev use .env na raiz
+      - .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-nexus}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_pass}
       POSTGRES_DB: ${POSTGRES_DB:-nexus_db}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01_init.sql

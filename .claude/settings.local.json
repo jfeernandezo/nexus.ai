@@ -2,7 +2,16 @@
   "permissions": {
     "allow": [
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Bash(grep -r SkipThrottle c:/Users/contr/OneDrive/Desktop/www/nexus.ai/node_modules/@nestjs/throttler/dist --include=*.d.ts -l)",
+      "Bash(pnpm --filter @nexus/db db:generate)",
+      "Bash(npm run:*)",
+      "Bash(npx --prefix packages/db prisma generate --schema packages/db/prisma/schema.prisma)",
+      "Bash(where pnpm:*)",
+      "Bash(where npx:*)",
+      "Bash(npx prisma:*)",
+      "Bash(node_modules/.bin/prisma generate:*)",
+      "Bash(npm --version)"
     ]
   }
 }

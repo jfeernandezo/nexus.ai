@@ -13,14 +13,12 @@ export class AiService {
 
   async generateInsight(params: {
     clientId: string
-    reportId?: string
     context: string
     prompt: string
     userId: string
   }) {
-    const { clientId, reportId, context, prompt, userId } = params
+    const { clientId, context, prompt, userId } = params
 
-    // Build system prompt
     const systemPrompt = `Você é um especialista em mídia paga e performance digital.
 Analise os dados de campanha fornecidos e gere insights acionáveis em português.
 Seja específico, use os números reais dos dados, e forneça recomendações práticas.
@@ -28,18 +26,14 @@ Contexto dos dados: ${context}`
 
     let content = ''
     let model = 'claude-sonnet-4-6'
-    let tokensUsed = 0
 
     try {
       const anthropicKey = this.config.get<string>('ANTHROPIC_API_KEY')
 
       if (!anthropicKey) {
-        // Fallback: mock response for development
         content = this.getMockInsight(context)
-        tokensUsed = 0
         model = 'mock'
       } else {
-        // Call Claude API via fetch (avoid heavy SDK dependency at module level)
         const response = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {
@@ -59,7 +53,6 @@ Contexto dos dados: ${context}`
 
         const data = await response.json() as any
         content = data.content[0].text
-        tokensUsed = data.usage.input_tokens + data.usage.output_tokens
       }
     } catch (error) {
       this.logger.error('AI generation failed:', error)
@@ -67,24 +60,49 @@ Contexto dos dados: ${context}`
       model = 'fallback'
     }
 
-    // Persist insight
-    return this.prisma.aiInsight.create({
+    // Persist as AiFeedback entry (no user rating yet)
+    return this.prisma.aiFeedback.create({
       data: {
         client_id: clientId,
-        report_id: reportId ?? null,
-        prompt,
-        content,
-        model,
-        tokens_used: tokensUsed,
+        user_id: userId,
+        question: prompt,
+        answer: content,
+      },
+      select: {
+        id: true,
+        client_id: true,
+        question: true,
+        answer: true,
+        rating: true,
+        created_at: true,
       },
     })
   }
 
   async getInsights(clientId: string, limit = 10) {
-    return this.prisma.aiInsight.findMany({
+    return this.prisma.aiFeedback.findMany({
       where: { client_id: clientId },
       orderBy: { created_at: 'desc' },
       take: limit,
+      select: {
+        id: true,
+        client_id: true,
+        question: true,
+        answer: true,
+        rating: true,
+        is_golden: true,
+        created_at: true,
+      },
+    })
+  }
+
+  async submitFeedback(id: string, userId: string, rating: number, correction?: string) {
+    return this.prisma.aiFeedback.update({
+      where: { id },
+      data: {
+        rating,
+        ...(correction ? { correction, is_golden: rating >= 4 } : {}),
+      },
     })
   }
 

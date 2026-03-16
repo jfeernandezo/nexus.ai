@@ -7,15 +7,12 @@ export class MetricsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getTimeSeries(query: MetricsQueryDto) {
-    const { client_id, date_from, date_to, platforms, campaign_ids } = query
+    const { client_id, date_from, date_to, platforms } = query
 
-    const rows = await this.prisma.factMetricDaily.findMany({
+    const rows = await this.prisma.factPerformance.findMany({
       where: {
-        campaign: {
-          client_id,
-          ...(platforms?.length ? { platform: { in: platforms as any[] } } : {}),
-          ...(campaign_ids?.length ? { campaign_id: { in: campaign_ids } } : {}),
-        },
+        client_id,
+        ...(platforms?.length ? { platform: { in: platforms as any[] } } : {}),
         date: {
           gte: new Date(date_from),
           lte: new Date(date_to),
@@ -24,34 +21,39 @@ export class MetricsService {
       orderBy: { date: 'asc' },
       select: {
         date: true,
+        platform: true,
+        ad_id: true,
         impressions: true,
         clicks: true,
-        spend_cents: true,
-        revenue_cents: true,
+        reach: true,
+        spend: true,
+        conversion_value: true,
         conversions: true,
         ctr: true,
-        cpc_cents: true,
-        cpm_cents: true,
+        cpc: true,
+        cpm: true,
         roas: true,
-        campaign: {
-          select: { platform: true, campaign_name: true },
-        },
+        cpa: true,
+        frequency: true,
       },
     })
 
     return rows.map((row) => ({
       date: row.date,
-      platform: row.campaign.platform,
-      campaign_name: row.campaign.campaign_name,
+      platform: row.platform,
+      ad_id: row.ad_id,
       impressions: Number(row.impressions),
       clicks: Number(row.clicks),
-      spend: Number(row.spend_cents) / 100,
-      revenue: Number(row.revenue_cents) / 100,
-      conversions: row.conversions,
+      reach: Number(row.reach),
+      spend: Number(row.spend),
+      revenue: Number(row.conversion_value),
+      conversions: Number(row.conversions),
       ctr: Number(row.ctr),
-      cpc: Number(row.cpc_cents) / 100,
-      cpm: Number(row.cpm_cents) / 100,
+      cpc: Number(row.cpc),
+      cpm: Number(row.cpm),
       roas: Number(row.roas),
+      cpa: Number(row.cpa),
+      frequency: Number(row.frequency),
     }))
   }
 
@@ -69,22 +71,22 @@ export class MetricsService {
   }
 
   private async aggregateMetrics(clientId: string, from: Date, to: Date) {
-    const result = await this.prisma.factMetricDaily.aggregate({
+    const result = await this.prisma.factPerformance.aggregate({
       where: {
-        campaign: { client_id: clientId },
+        client_id: clientId,
         date: { gte: from, lte: to },
       },
       _sum: {
         impressions: true,
         clicks: true,
-        spend_cents: true,
-        revenue_cents: true,
+        spend: true,
+        conversion_value: true,
         conversions: true,
       },
     })
 
-    const spend = Number(result._sum.spend_cents ?? 0) / 100
-    const revenue = Number(result._sum.revenue_cents ?? 0) / 100
+    const spend = Number(result._sum.spend ?? 0)
+    const revenue = Number(result._sum.conversion_value ?? 0)
     const impressions = Number(result._sum.impressions ?? 0)
     const clicks = Number(result._sum.clicks ?? 0)
     const conversions = Number(result._sum.conversions ?? 0)

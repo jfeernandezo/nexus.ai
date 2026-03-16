@@ -47,18 +47,6 @@ async function scheduleSyncForAllClients() {
 
   for (const cred of credentials) {
     try {
-      // Create a sync job record
-      const syncJob = await prisma.syncJob.create({
-        data: {
-          client_id: cred.client_id,
-          credential_id: cred.id,
-          platform: cred.platform,
-          date_from: new Date(dateFrom),
-          date_to: new Date(dateTo),
-          status: 'PENDING',
-        },
-      })
-
       await syncCampaignsQueue.add(
         `sync-${cred.platform}-${cred.client_id}`,
         {
@@ -67,7 +55,6 @@ async function scheduleSyncForAllClients() {
           platform: cred.platform as any,
           date_from: dateFrom,
           date_to: dateTo,
-          sync_job_id: syncJob.id,
         },
         {
           jobId: `sync-${cred.id}-${dateFrom}`,
@@ -94,24 +81,31 @@ async function scheduleAiInsightsForAllClients() {
   const thirtyDaysAgo = new Date(today)
   thirtyDaysAgo.setDate(today.getDate() - 30)
 
+  // Fetch a system user id per agency for ai feedback authorship
+  const agencyAdmins = await prisma.user.findMany({
+    where: { role: 'AGENCY_ADMIN' },
+    select: { id: true, agency_id: true },
+  })
+  const adminByAgency = Object.fromEntries(agencyAdmins.map((u) => [u.agency_id, u.id]))
+
   for (const client of clients) {
-    // Build context from recent metrics
-    const metrics = await prisma.factMetricDaily.aggregate({
+    // Build context from recent performance metrics
+    const metrics = await prisma.factPerformance.aggregate({
       where: {
-        campaign: { client_id: client.id },
+        client_id: client.id,
         date: { gte: thirtyDaysAgo, lte: today },
       },
       _sum: {
         impressions: true,
         clicks: true,
-        spend_cents: true,
+        spend: true,
         conversions: true,
-        revenue_cents: true,
+        conversion_value: true,
       },
     })
 
-    const spend = Number(metrics._sum.spend_cents ?? 0) / 100
-    const revenue = Number(metrics._sum.revenue_cents ?? 0) / 100
+    const spend = Number(metrics._sum.spend ?? 0)
+    const revenue = Number(metrics._sum.conversion_value ?? 0)
     const roas = spend > 0 ? (revenue / spend).toFixed(2) : '0'
 
     const context = `
@@ -122,15 +116,22 @@ Receita total: R$${revenue.toFixed(2)}
 ROAS: ${roas}x
 Impressões: ${Number(metrics._sum.impressions ?? 0).toLocaleString('pt-BR')}
 Cliques: ${Number(metrics._sum.clicks ?? 0).toLocaleString('pt-BR')}
-Conversões: ${metrics._sum.conversions ?? 0}
+Conversões: ${Number(metrics._sum.conversions ?? 0).toFixed(0)}
     `.trim()
+
+    // Find the agency admin id for authorship
+    const clientRecord = await prisma.client.findUnique({
+      where: { id: client.id },
+      select: { agency_id: true },
+    })
+    const userId = clientRecord ? (adminByAgency[clientRecord.agency_id] ?? agencyAdmins[0]?.id ?? 'system') : 'system'
 
     await generateAiInsightQueue.add(
       `daily-insight-${client.id}`,
       {
         client_id: client.id,
         context,
-        user_id: 'system',
+        user_id: userId,
       },
       {
         jobId: `daily-insight-${client.id}-${today.toISOString().split('T')[0]}`,
