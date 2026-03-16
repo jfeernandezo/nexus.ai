@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "paths": {
+      "@nexus/shared": ["../../packages/shared/src"],
+      "@nexus/db": ["../../packages/db/src"]
+    }
+  },
+  "include": ["src/**/*"]
+}
