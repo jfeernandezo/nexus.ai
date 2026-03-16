@@ -7,17 +7,25 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "concurrently --kill-others-on-fail --names \"api,web,workers\" --prefix-colors \"blue,green,yellow\" \"pnpm --filter @nexus/api dev\" \"pnpm --filter @nexus/web dev\" \"pnpm --filter @nexus/workers dev\"",
+    "dev:api": "pnpm --filter @nexus/api dev",
+    "dev:web": "pnpm --filter @nexus/web dev",
+    "dev:workers": "pnpm --filter @nexus/workers dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "db:generate": "turbo run db:generate",
-    "db:migrate": "turbo run db:migrate",
-    "db:seed": "turbo run db:seed",
+    "db:generate": "pnpm --filter @nexus/db db:generate",
+    "db:migrate": "pnpm --filter @nexus/db db:migrate",
+    "db:migrate:prod": "pnpm --filter @nexus/db db:migrate:prod",
+    "db:seed": "pnpm --filter @nexus/db db:seed",
+    "db:studio": "pnpm --filter @nexus/db db:studio",
+    "db:reset": "pnpm --filter @nexus/db db:reset",
     "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f postgres redis"
   },
   "devDependencies": {
+    "concurrently": "^9.0.1",
     "turbo": "^2.3.0",
     "typescript": "^5.5.0",
     "@types/node": "^20.14.0",

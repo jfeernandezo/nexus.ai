@@ -8,10 +8,13 @@ dist/
 .turbo/
 *.tsbuildinfo
 
-# Environment
+# Environment — nunca commitar arquivos com segredos reais
 .env
 .env.local
 .env.*.local
+# mas manter os .example no git
+!.env.example
+!**/.env.local.example
 
 # Logs
 *.log

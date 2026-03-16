@@ -32,10 +32,10 @@ enum ClientStatus {
 }
 
 enum UserRole {
-  SUPER_ADMIN    // Nexus internal
-  AGENCY_ADMIN   // Administrador da agência
-  AGENCY_MEMBER  // Membro da agência
-  CLIENT_VIEWER  // Cliente com acesso read-only
+  SUPER_ADMIN   // Nexus internal
+  AGENCY_ADMIN  // Administrador da agência
+  AGENCY_MEMBER // Membro da agência
+  CLIENT_VIEWER // Cliente com acesso read-only
 }
 
 enum Platform {
@@ -69,19 +69,24 @@ enum ReportType {
   EXECUTIVE
 }
 
-enum ReportStatus {
+enum SourceType {
+  MANUAL  // texto inserido manualmente
+  URL     // página web/sitemap
+  UPLOAD  // PDF/DOCX enviado
+  API     // ingestão via API
+}
+
+enum KnowledgeStatus {
   PENDING
-  GENERATING
+  PROCESSING
   READY
   FAILED
 }
 
-enum JobStatus {
-  PENDING
+enum SyncLogStatus {
   RUNNING
-  COMPLETED
+  SUCCESS
   FAILED
-  CANCELLED
 }
 
 // ─────────────────────────────────────────────
@@ -99,9 +104,9 @@ model Agency {
   created_at         DateTime     @default(now())
   updated_at         DateTime     @updatedAt
 
-  // Relations
-  clients Client[]
-  users   User[]
+  clients     Client[]
+  users       User[]
+  ai_settings AiSettings[]
 
   @@index([slug])
   @@index([status])
@@ -123,14 +128,15 @@ model Client {
   created_at DateTime     @default(now())
   updated_at DateTime     @updatedAt
 
-  // Relations
-  agency            Agency               @relation(fields: [agency_id], references: [id], onDelete: Cascade)
-  users             User[]
-  oauth_credentials OAuthCredential[]
-  campaign_structures DimCampaignStructure[]
-  reports           Report[]
-  ai_insights       AiInsight[]
-  sync_jobs         SyncJob[]
+  agency               Agency                 @relation(fields: [agency_id], references: [id], onDelete: Cascade)
+  users                User[]
+  oauth_credentials    OAuthCredential[]
+  campaign_structures  DimCampaignStructure[]
+  performances         FactPerformance[]
+  knowledge_documents  KnowledgeDocument[]
+  ai_feedback          AiFeedback[]
+  success_cases        SuccessCase[]
+  reports              Report[]
 
   @@index([agency_id])
   @@index([status])
@@ -142,23 +148,24 @@ model Client {
 // ─────────────────────────────────────────────
 
 model User {
-  id            String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  agency_id     String   @db.Uuid
-  client_id     String?  @db.Uuid
-  email         String   @unique
+  id            String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  agency_id     String    @db.Uuid
+  client_id     String?   @db.Uuid
+  email         String    @unique
   name          String
   role          UserRole
   password_hash String
   avatar_url    String?
   last_login_at DateTime?
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
 
-  // Relations
-  agency  Agency  @relation(fields: [agency_id], references: [id], onDelete: Cascade)
-  client  Client? @relation(fields: [client_id], references: [id], onDelete: SetNull)
-  reports Report[]
-  refresh_tokens RefreshToken[]
+  agency             Agency             @relation(fields: [agency_id], references: [id], onDelete: Cascade)
+  client             Client?            @relation(fields: [client_id], references: [id], onDelete: SetNull)
+  refresh_tokens     RefreshToken[]
+  ai_feedback        AiFeedback[]
+  generated_reports  Report[]
+  knowledge_documents KnowledgeDocument[]
 
   @@index([agency_id])
   @@index([client_id])
@@ -191,24 +198,23 @@ model RefreshToken {
 // ─────────────────────────────────────────────
 
 model OAuthCredential {
-  id               String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  client_id        String      @db.Uuid
-  platform         Platform
-  ad_account_id    String
-  ad_account_name  String
-  access_token     String      @db.Text
-  refresh_token    String?     @db.Text
-  token_scope      String?
-  expires_at       DateTime?
-  status           OAuthStatus @default(ACTIVE)
-  last_synced_at   DateTime?
-  error_message    String?
-  created_at       DateTime    @default(now())
-  updated_at       DateTime    @updatedAt
+  id              String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  client_id       String      @db.Uuid
+  platform        Platform
+  ad_account_id   String
+  ad_account_name String
+  access_token    String      @db.Text
+  refresh_token   String?     @db.Text
+  token_scope     String?
+  expires_at      DateTime?
+  status          OAuthStatus @default(ACTIVE)
+  last_synced_at  DateTime?
+  error_message   String?
+  created_at      DateTime    @default(now())
+  updated_at      DateTime    @updatedAt
 
-  // Relations
-  client    Client    @relation(fields: [client_id], references: [id], onDelete: Cascade)
-  sync_jobs SyncJob[]
+  client    Client     @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  sync_logs SyncLog[]
 
   @@unique([client_id, platform, ad_account_id])
   @@index([client_id])
@@ -222,161 +228,269 @@ model OAuthCredential {
 // ─────────────────────────────────────────────
 
 model DimCampaignStructure {
-  id            String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  client_id     String             @db.Uuid
+  id            String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  client_id     String            @db.Uuid
   platform      Platform
   // Campaign level
   campaign_id   String
   campaign_name String
-  campaign_obj  CampaignObjective  @default(OTHER)
+  campaign_obj  CampaignObjective @default(OTHER)
   // Ad Set / Ad Group level
   adset_id      String?
   adset_name    String?
-  targeting     Json?              // {age_min, age_max, genders, locations, interests, ...}
+  targeting     Json?             // {age_min, age_max, genders, locations, interests, ...}
   // Ad level
   ad_id         String?
   ad_name       String?
+  creative_type String?           // IMAGE, VIDEO, CAROUSEL, COLLECTION, etc.
   creative_url  String?
-  creative_type String?            // IMAGE, VIDEO, CAROUSEL, etc.
-  // Status & timestamps
-  status        String             @default("ACTIVE")
-  created_at    DateTime           @default(now())
-  updated_at    DateTime           @updatedAt
+  headline      String?
+  description   String?           @db.Text
+  // Lifecycle
+  first_seen_at DateTime?         @db.Date
+  last_seen_at  DateTime?         @db.Date
+  status        String            @default("ACTIVE")
+  created_at    DateTime          @default(now())
+  updated_at    DateTime          @updatedAt
 
-  // Relations
-  client       Client           @relation(fields: [client_id], references: [id], onDelete: Cascade)
-  daily_metrics FactMetricDaily[]
+  client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
 
   @@unique([client_id, platform, campaign_id, adset_id, ad_id])
   @@index([client_id])
   @@index([platform])
   @@index([campaign_id])
+  @@index([ad_id])
   @@index([status])
   @@map("dim_campaign_structure")
 }
 
 // ─────────────────────────────────────────────
-// 6. Fact Metrics Daily
+// 6. Fact Performance
 // ─────────────────────────────────────────────
 
-model FactMetricDaily {
-  id              String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  dim_campaign_id String   @db.Uuid
-  date            DateTime @db.Date
-  // Volume metrics
-  impressions     BigInt   @default(0)
-  clicks          BigInt   @default(0)
-  reach           BigInt   @default(0)
-  video_views     BigInt   @default(0)
-  // Financial metrics (stored as cents to avoid float precision issues)
-  spend_cents     BigInt   @default(0)  // spend in cents (USD or BRL)
-  revenue_cents   BigInt   @default(0)
-  // Conversion metrics
-  conversions     Int      @default(0)
-  leads           Int      @default(0)
-  purchases       Int      @default(0)
-  // Computed metrics (stored for query performance)
-  ctr             Decimal  @default(0) @db.Decimal(10, 6)  // clicks / impressions
-  cpc_cents       BigInt   @default(0)  // cost per click in cents
-  cpm_cents       BigInt   @default(0)  // cost per mille in cents
-  roas            Decimal  @default(0) @db.Decimal(10, 4)  // revenue / spend
-  cpa_cents       BigInt   @default(0)  // cost per action in cents
-  // Platform-specific extra data
-  extra           Json?
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+model FactPerformance {
+  id               String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  client_id        String   @db.Uuid
+  platform         Platform
+  ad_id            String   // platform's native ad ID
+  date             DateTime @db.Date
+  // Volume
+  impressions      BigInt   @default(0)
+  clicks           BigInt   @default(0)
+  reach            BigInt   @default(0)
+  frequency        Decimal  @default(0) @db.Decimal(10, 4)
+  // Financial
+  spend            Decimal  @default(0) @db.Decimal(18, 6)
+  conversion_value Decimal  @default(0) @db.Decimal(18, 6)
+  // Conversions
+  conversions      Decimal  @default(0) @db.Decimal(18, 4) // Decimal por split/atribuição
+  // Video
+  video_views      BigInt   @default(0)
+  video_p25        BigInt   @default(0)
+  video_p50        BigInt   @default(0)
+  video_p75        BigInt   @default(0)
+  video_p100       BigInt   @default(0)
+  // Computed (armazenados para performance de query)
+  ctr              Decimal  @default(0) @db.Decimal(10, 6)
+  cpc              Decimal  @default(0) @db.Decimal(18, 6)
+  cpm              Decimal  @default(0) @db.Decimal(18, 6)
+  roas             Decimal  @default(0) @db.Decimal(10, 4)
+  cpa              Decimal  @default(0) @db.Decimal(18, 6)
+  // Meta
+  collected_at     DateTime @default(now())
 
-  // Relations
-  campaign DimCampaignStructure @relation(fields: [dim_campaign_id], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
 
-  @@unique([dim_campaign_id, date])
-  @@index([dim_campaign_id])
+  @@unique([client_id, platform, ad_id, date])
+  @@index([client_id])
+  @@index([platform])
+  @@index([ad_id])
   @@index([date])
-  @@map("fact_metrics_daily")
+  @@index([client_id, date])
+  @@map("fact_performance")
 }
 
 // ─────────────────────────────────────────────
-// 7. Reports
+// 7. Knowledge Documents
 // ─────────────────────────────────────────────
 
-model Report {
-  id          String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  client_id   String       @db.Uuid
-  user_id     String       @db.Uuid
-  title       String
-  type        ReportType
-  date_from   DateTime     @db.Date
-  date_to     DateTime     @db.Date
-  config      Json         @default("{}") // {platforms, campaigns, metrics, groupBy, ...}
-  status      ReportStatus @default(PENDING)
-  pdf_url     String?
-  error_msg   String?
-  generated_at DateTime?
-  created_at  DateTime     @default(now())
-  updated_at  DateTime     @updatedAt
+model KnowledgeDocument {
+  id            String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  client_id     String          @db.Uuid
+  title         String
+  source_type   SourceType
+  source_url    String?
+  version_group String?         // para agrupar versões do mesmo documento
+  is_active     Boolean         @default(true)
+  chunk_count   Int             @default(0)
+  status        KnowledgeStatus @default(PENDING)
+  error_msg     String?         @db.Text
+  created_by    String?         @db.Uuid
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
 
-  // Relations
-  client      Client      @relation(fields: [client_id], references: [id], onDelete: Cascade)
-  user        User        @relation(fields: [user_id], references: [id])
-  ai_insights AiInsight[]
+  client     Client              @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  creator    User?               @relation(fields: [created_by], references: [id], onDelete: SetNull)
+  embeddings DocumentEmbedding[]
+
+  @@index([client_id])
+  @@index([status])
+  @@index([is_active])
+  @@index([source_type])
+  @@map("knowledge_documents")
+}
+
+// ─────────────────────────────────────────────
+// 8. Document Embeddings
+// ─────────────────────────────────────────────
+
+model DocumentEmbedding {
+  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  document_id String   @db.Uuid
+  client_id   String   @db.Uuid  // denormalizado para filtros rápidos por cliente
+  chunk_index Int
+  chunk_text  String   @db.Text
+  // pgvector — não gerenciado pelo Prisma migrations
+  // Criar manualmente: ALTER TABLE document_embeddings ADD COLUMN embedding vector(1536);
+  // Índice: CREATE INDEX ON document_embeddings USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+  embedding   Unsupported("vector(1536)")?
+  metadata    Json     @default("{}") // {page, section, tokens, ...}
+  created_at  DateTime @default(now())
+
+  document KnowledgeDocument @relation(fields: [document_id], references: [id], onDelete: Cascade)
+
+  @@index([document_id])
+  @@index([client_id])
+  @@index([chunk_index])
+  @@map("document_embeddings")
+}
+
+// ─────────────────────────────────────────────
+// 9. AI Settings
+// ─────────────────────────────────────────────
+
+model AiSettings {
+  id             String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  agency_id      String   @db.Uuid
+  llm_provider   String   // "anthropic" | "openai" | "groq"
+  llm_model      String   // "claude-sonnet-4-6" | "gpt-4o" | ...
+  api_key        String   @db.Text // criptografado em produção
+  embed_provider String   // "openai" | "voyageai"
+  embed_model    String   // "text-embedding-3-small" | ...
+  embed_api_key  String   @db.Text // criptografado em produção
+  settings       Json     @default("{}") // {temperature, max_tokens, system_prompt, ...}
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  agency Agency @relation(fields: [agency_id], references: [id], onDelete: Cascade)
+
+  @@unique([agency_id]) // uma configuração por agência
+  @@index([agency_id])
+  @@map("ai_settings")
+}
+
+// ─────────────────────────────────────────────
+// 10. AI Feedback
+// ─────────────────────────────────────────────
+
+model AiFeedback {
+  id         String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  client_id  String   @db.Uuid
+  user_id    String   @db.Uuid
+  question   String   @db.Text
+  answer     String   @db.Text
+  rating     Int?     // 1–5 (null = sem avaliação)
+  correction String?  @db.Text  // resposta correta fornecida pelo usuário
+  is_golden  Boolean  @default(false) // marcado como exemplo de treinamento
+  // pgvector para busca de perguntas similares
+  // ALTER TABLE ai_feedback ADD COLUMN embedding vector(1536);
+  // CREATE INDEX ON ai_feedback USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+  embedding  Unsupported("vector(1536)")?
+  created_at DateTime @default(now())
+
+  client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([client_id])
   @@index([user_id])
-  @@index([status])
-  @@index([type])
-  @@map("reports")
+  @@index([is_golden])
+  @@index([rating])
+  @@map("ai_feedback")
 }
 
 // ─────────────────────────────────────────────
-// 8. AI Insights
+// 11. Success Cases
 // ─────────────────────────────────────────────
 
-model AiInsight {
-  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  client_id   String   @db.Uuid
-  report_id   String?  @db.Uuid
-  prompt      String   @db.Text
-  content     String   @db.Text
-  model       String   // e.g. "claude-sonnet-4-6", "gpt-4o"
-  tokens_used Int      @default(0)
-  // Vector embedding for semantic search on insights
-  embedding   Unsupported("vector(1536)")?
-  created_at  DateTime @default(now())
+model SuccessCase {
+  id            String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  client_id     String   @db.Uuid
+  platform      Platform
+  campaign_id   String
+  campaign_name String
+  period_start  DateTime @db.Date
+  period_end    DateTime @db.Date
+  roas          Decimal  @db.Decimal(10, 4)
+  cpa           Decimal  @db.Decimal(18, 6)
+  total_spend   Decimal  @db.Decimal(18, 6)
+  summary       String   @db.Text
+  targeting_json Json    @default("{}") // segmentação que funcionou
+  // pgvector para busca de casos semelhantes
+  // ALTER TABLE success_cases ADD COLUMN embedding vector(1536);
+  // CREATE INDEX ON success_cases USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+  embedding     Unsupported("vector(1536)")?
+  created_at    DateTime @default(now())
 
-  // Relations
-  client Client  @relation(fields: [client_id], references: [id], onDelete: Cascade)
-  report Report? @relation(fields: [report_id], references: [id], onDelete: SetNull)
-
-  @@index([client_id])
-  @@index([report_id])
-  @@map("ai_insights")
-}
-
-// ─────────────────────────────────────────────
-// 9. Sync Jobs
-// ─────────────────────────────────────────────
-
-model SyncJob {
-  id               String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  client_id        String    @db.Uuid
-  credential_id    String    @db.Uuid
-  platform         Platform
-  date_from        DateTime  @db.Date
-  date_to          DateTime  @db.Date
-  status           JobStatus @default(PENDING)
-  records_synced   Int       @default(0)
-  error_message    String?
-  started_at       DateTime?
-  completed_at     DateTime?
-  created_at       DateTime  @default(now())
-  updated_at       DateTime  @updatedAt
-
-  // Relations
-  client     Client          @relation(fields: [client_id], references: [id], onDelete: Cascade)
-  credential OAuthCredential @relation(fields: [credential_id], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
 
   @@index([client_id])
   @@index([platform])
+  @@index([campaign_id])
+  @@index([period_start, period_end])
+  @@map("success_cases")
+}
+
+// ─────────────────────────────────────────────
+// 12. Sync Logs
+// ─────────────────────────────────────────────
+
+model SyncLog {
+  id             String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  credential_id  String        @db.Uuid
+  status         SyncLogStatus
+  records_synced Int           @default(0)
+  error_msg      String?       @db.Text
+  started_at     DateTime
+  finished_at    DateTime?
+
+  credential OAuthCredential @relation(fields: [credential_id], references: [id], onDelete: Cascade)
+
+  @@index([credential_id])
   @@index([status])
-  @@map("sync_jobs")
+  @@index([started_at])
+  @@map("sync_logs")
+}
+
+// ─────────────────────────────────────────────
+// 13. Reports
+// ─────────────────────────────────────────────
+
+model Report {
+  id           String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  client_id    String     @db.Uuid
+  period_start DateTime   @db.Date
+  period_end   DateTime   @db.Date
+  type         ReportType
+  file_url     String?
+  generated_by String     @db.Uuid
+  created_at   DateTime   @default(now())
+
+  client    Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  generator User   @relation(fields: [generated_by], references: [id])
+
+  @@index([client_id])
+  @@index([generated_by])
+  @@index([type])
+  @@index([period_start, period_end])
+  @@map("reports")
 }

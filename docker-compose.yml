@@ -5,17 +5,19 @@ services:
     image: pgvector/pgvector:pg16
     container_name: nexus_postgres
     restart: unless-stopped
+    env_file:
+      - .env.example  # em dev use .env na raiz
     environment:
-      POSTGRES_USER: nexus
-      POSTGRES_PASSWORD: nexus_pass
-      POSTGRES_DB: nexus_db
+      POSTGRES_USER: ${POSTGRES_USER:-nexus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-nexus_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01_init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nexus -d nexus_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d ${POSTGRES_DB:-nexus_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -24,7 +26,7 @@ services:
     image: redis:7-alpine
     container_name: nexus_redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass ""
+    command: redis-server --appendonly yes
     ports:
       - "6379:6379"
     volumes:
@@ -44,15 +46,16 @@ services:
     ports:
       - "8081:8081"
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   mailhog:
     image: mailhog/mailhog
     container_name: nexus_mailhog
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
 
 volumes:
   postgres_data:
